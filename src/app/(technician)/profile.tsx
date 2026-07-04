@@ -24,7 +24,7 @@ export default function TechnicianProfileScreen() {
 
         {/* Identity Card */}
         <Card style={styles.profileCard}>
-          <Avatar size={72} />
+          <Avatar size={72} sourceUrl={technicianProfile?.selfieImageUrl} />
           <View style={styles.infoBlock}>
             <Text style={styles.name}>{technicianProfile?.name || "Active Operator"}</Text>
             <View style={styles.verifiedBadgeRow}>

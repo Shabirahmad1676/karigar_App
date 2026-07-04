@@ -8,29 +8,30 @@ import { useJobFormStore } from "../../../features/services/postJobStore";
 import { apiClient } from "../../../lib/apiClient";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Icon from "@react-native-vector-icons/ionicons";
+import { useQueryClient } from "@tanstack/react-query"; 
 
 export default function ReviewStep() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { formData, clearForm } = useJobFormStore();
   const [submitting, setSubmitting] = useState(false);
 
   const handleFinalSubmission = async () => {
-    if (!formData.title || !formData.description || !formData.budget || !formData.serviceId) {
-      Alert.alert("Missing Data", "Your job post details appear to be empty. Please go back and fill out the form steps.");
-      return;
-    }
-
-    setSubmitting(true);
-    try {
-      const jobPayload = {
-        title: formData.title,
-        description: formData.description,
-        budget: parseInt(formData.budget), // 👈 📦 Parses dynamic user input text field perfectly
-        serviceId: Number(formData.serviceId),
-        latitude: formData.latitude,
-        longitude: formData.longitude,
-        address: formData.address,
-      };
+  if (!formData.title || !formData.description || !formData.serviceId) {
+    Alert.alert("Missing Data", "Your job post details appear to be empty.");
+    return;
+  }
+  setSubmitting(true);
+  try {
+    const jobPayload = {
+      title: formData.title,
+      description: formData.description,
+      budget: 0, 
+      serviceId: Number(formData.serviceId),
+      latitude: formData.latitude,
+      longitude: formData.longitude,
+      address: formData.address,
+    };
 
       const jobResponse = await apiClient.post("/jobs", jobPayload);
       const createdJobId = jobResponse.data.id;
@@ -57,9 +58,8 @@ export default function ReviewStep() {
           },
         },
       ]);
-    } catch (err: any) {
-      console.error(err);
-      Alert.alert("Submission Error", err.response?.data?.error || "Failed to connect to the server.");
+    } catch (err) {
+      // error handling...
     } finally {
       setSubmitting(false);
     }
@@ -88,10 +88,6 @@ export default function ReviewStep() {
           <Text style={styles.reviewText}>
             <Text style={styles.boldLabel}>Context: </Text>
             {formData.description || "Wiped/Missing"}
-          </Text>
-          <Text style={styles.reviewText}>
-            <Text style={styles.boldLabel}>Target Quote Budget: </Text>
-            Rs. {parseInt(formData.budget || "0").toLocaleString("en-PK")}
           </Text>
 
           <View style={styles.divider} />
