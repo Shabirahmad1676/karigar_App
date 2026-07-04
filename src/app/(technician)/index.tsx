@@ -71,10 +71,18 @@ export default function TechnicianDashboard() {
     mutationFn: async ({ jobId, amount }: { jobId: number; amount: number }) => {
       return await apiClient.post(`/technicians/bids/${jobId}`, { amount });
     },
-    onSuccess: () => {
-      Alert.alert("Bid Transmitted", "Your professional quote has been safely broadcast to the client.");
-      queryClient.invalidateQueries({ queryKey: ["availableJobs"] });
-    },
+    onSuccess: (data, variables) => {
+    Alert.alert("Bid Transmitted", "Your professional quote has been safely broadcast to the client.");
+    
+    setBidAmount(prev => {
+      const copy = { ...prev };
+      delete copy[variables.jobId];
+      return copy;
+    });
+
+    queryClient.invalidateQueries({ queryKey: ["availableJobs"] });
+    queryClient.invalidateQueries({ queryKey: ["technicianJobHistory"] });
+  },
     onError: (err: any) => {
       const serverErrorMessage = err.response?.data?.error || err.response?.data?.message || "Unable to complete request.";
       Alert.alert("Bidding Restricted", serverErrorMessage);
