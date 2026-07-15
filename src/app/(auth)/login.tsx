@@ -19,17 +19,6 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useAuth } from "../../features/auth/store";
 import Icon from "@react-native-vector-icons/ionicons";
 
-// NOTE ON SCOPE
-// This file keeps the exact same functional contract as the original
-// LoginScreen: same validate() rules, same apiClient.post("/auth/login", ...)
-// call, same login()/router.replace() flow, same error surface via
-// Alert.alert for request failures. The <Input> / <Button> design-system
-// components are inlined here as locally-styled equivalents so the
-// micro-interactions (focus ring, error shake, press scale, pill slide,
-// field crossfade) can be wired directly to Animated.Values. If your
-// <Input>/<Button> components already forward onFocus/onBlur/onPressIn/
-// onPressOut, you can swap these local pieces back out for them 1:1.
-
 type Role = "CLIENT" | "TECHNICIAN";
 
 export default function LoginScreen() {

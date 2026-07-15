@@ -11,6 +11,7 @@ import { apiClient } from "../../../lib/apiClient";
 import { useAuth } from "../../../features/auth/store";
 import { socket } from "../../../lib/socketClient";
 import Icon from "@react-native-vector-icons/ionicons";
+import { useQueryClient } from "@tanstack/react-query";
 
 interface JobBooking {
   id: number;
@@ -36,6 +37,7 @@ interface JobBooking {
 export default function BookingsScreen() {
   const router = useRouter();
   const { isGuest, token } = useAuth();
+  const queryClient = useQueryClient();
 
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const slideAnim = useRef(new Animated.Value(20)).current;
@@ -56,17 +58,26 @@ export default function BookingsScreen() {
     enabled: !isGuest && !!token,
   });
 
+ 
   useEffect(() => {
     if (isGuest || !token) return;
 
-    socket.on("new_bid", (data) => { refetch(); });
-    socket.on("bid_accepted", (data) => { refetch(); });
+  socket.on("new_bid", () => { refetch(); });
+  socket.on("bid_accepted", () => { refetch(); });
+  
+  // SOLUTION GAIN: Sync the view when status changes happen from other detail sheets
+  socket.on("job_status_changed", () => {
+    queryClient.invalidateQueries({ queryKey: ["myBookings"] });
+    refetch();
+  });
 
-    return () => {
-      socket.off("new_bid");
-      socket.off("bid_accepted");
-    };
-  }, [token, isGuest]);
+  return () => {
+    socket.off("new_bid");
+    socket.off("bid_accepted");
+    socket.off("job_status_changed");
+  };
+}, [token, isGuest]);
+  
 
   const formatDate = (dateString: string) => {
     return new Date(dateString).toLocaleDateString("en-PK", { day: "numeric", month: "short", year: "numeric" });

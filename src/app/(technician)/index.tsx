@@ -1,3 +1,4 @@
+// src/app/(technician)/index.tsx
 import React, { useState, useEffect } from "react";
 import { View, Text, StyleSheet, FlatList, ActivityIndicator, Alert, TextInput, TouchableOpacity, ScrollView } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -9,6 +10,9 @@ import { apiClient } from "../../lib/apiClient";
 import { useRouter } from "expo-router";
 import Ionicon from "@react-native-vector-icons/ionicons";
 import { socket } from "../../lib/socketClient"; 
+import { useSuccessStore } from "../../features/ui/successStore";
+import { useLoadingStore } from "../../features/ui/loadingStore";
+import { Skeleton } from "../../components/ui/Skeleton"; // 🌟 IMPORTED SKELETON
 
 interface AvailableJob {
   id: number;
@@ -29,9 +33,10 @@ export default function TechnicianDashboard() {
   const queryClient = useQueryClient();
   const router = useRouter();
   const [bidAmount, setBidAmount] = useState<{ [key: number]: string }>({});
-  const [loadingAction, setLoadingAction] = useState(false);
+  const triggerSuccess = useSuccessStore((state) => state.triggerSuccess);
+  const startLoading = useLoadingStore((state) => state.startLoading);
+  const stopLoading = useLoadingStore((state) => state.stopLoading);
 
-  // 1. Live state query to dynamically fetch active assignments
   const { data: activeJob, refetch: refetchActiveJob } = useQuery<AvailableJob | null>({
     queryKey: ["techActiveJob"],
     queryFn: async () => {
@@ -47,8 +52,8 @@ export default function TechnicianDashboard() {
     });
 
     socket.on("bid_accepted", () => {
-      // Refresh queries immediately when a bid is accepted
       queryClient.invalidateQueries({ queryKey: ["availableJobs"] });
+      queryClient.invalidateQueries({ queryKey: ["techActiveJob"] });
       refetchActiveJob();
     });
 
@@ -64,26 +69,57 @@ export default function TechnicianDashboard() {
       const response = await apiClient.get("/jobs/available"); 
       return response.data;
     },
-    enabled: !activeJob // Stop polling the marketplace board if the worker is busy on a job site
+    enabled: !activeJob 
   });
 
   const placeBidMutation = useMutation({
     mutationFn: async ({ jobId, amount }: { jobId: number; amount: number }) => {
+      startLoading({
+        message: "Transmitting Proposal Bid",
+        subMessage: "Broadcasting your custom pricing quote to the client register matrix...",
+      });
       return await apiClient.post(`/technicians/bids/${jobId}`, { amount });
     },
-    onSuccess: (data, variables) => {
-    Alert.alert("Bid Transmitted", "Your professional quote has been safely broadcast to the client.");
-    
-    setBidAmount(prev => {
-      const copy = { ...prev };
-      delete copy[variables.jobId];
-      return copy;
-    });
+    // 🌟 OPTIMISTIC UI ENGINE ADDED
+    onMutate: async (newBid) => {
+      // Cancel outgoing refetches so they don't overwrite our optimistic state layout
+      await queryClient.cancelQueries({ queryKey: ["availableJobs"] });
 
-    queryClient.invalidateQueries({ queryKey: ["availableJobs"] });
-    queryClient.invalidateQueries({ queryKey: ["technicianJobHistory"] });
-  },
-    onError: (err: any) => {
+      // Snapshot the current cache state value lines
+      const previousJobs = queryClient.getQueryData<AvailableJob[]>(["availableJobs"]);
+
+      // Optimistically remove the card right away to feel completely instant
+      if (previousJobs) {
+        queryClient.setQueryData(
+          ["availableJobs"],
+          previousJobs.filter((job) => job.id !== newBid.jobId)
+        );
+      }
+
+      return { previousJobs };
+    },
+    onSuccess: (data, variables) => {
+      stopLoading();
+      triggerSuccess({
+        title: "Proposal Safely Transmitted",
+        description: "Your customized pricing quote has been securely sent to the client's inbox.",
+        buttonLabel: "Return to Board Feed",
+      });
+      
+      setBidAmount(prev => {
+        const copy = { ...prev };
+        delete copy[variables.jobId];
+        return copy;
+      });
+
+      queryClient.invalidateQueries({ queryKey: ["technicianJobHistory"] });
+    },
+    onError: (err: any, variables, context) => {
+      stopLoading();
+      // Roll back the UI cache tracking instantly if server rejects payload targets
+      if (context?.previousJobs) {
+        queryClient.setQueryData(["availableJobs"], context.previousJobs);
+      }
       const serverErrorMessage = err.response?.data?.error || err.response?.data?.message || "Unable to complete request.";
       Alert.alert("Bidding Restricted", serverErrorMessage);
     },
@@ -100,43 +136,60 @@ export default function TechnicianDashboard() {
 
   const trackArrival = async () => {
     if (!activeJob) return;
-    setLoadingAction(true);
+    startLoading({
+      message: "Registering Arrival Coordinates",
+      subMessage: "Broadcasting your current status tracker metrics to the customer...",
+    });
     try {
       await apiClient.post(`/technicians/jobs/${activeJob.id}/arrive`);
+      stopLoading();
       Alert.alert("Arrival Logged", "The client has been notified that you have arrived.");
       refetchActiveJob();
     } catch (err: any) {
+      stopLoading();
       Alert.alert("Sync Failure", err.response?.data?.message || "Network error.");
-    } finally { setLoadingAction(false); }
+    }
   };
 
   const trackCompletion = async () => {
     if (!activeJob) return;
-    setLoadingAction(true);
+    startLoading({
+      message: "Finalizing Job Payout Records",
+      subMessage: "Updating database ledgers and closing current marketplace booking ticket...",
+    });
     try {
       await apiClient.post(`/technicians/jobs/${activeJob.id}/complete`);
+      stopLoading();
       Alert.alert("Success!", "Job completed. Your account is now open for new listings.");
       
-      // Invalidate the history cache row so history.tsx updates instantly
       queryClient.invalidateQueries({ queryKey: ["technicianJobHistory"] });
       queryClient.invalidateQueries({ queryKey: ["availableJobs"] });
-      
       refetchActiveJob();
     } catch (err: any) {
+      stopLoading();
       Alert.alert("Sync Failure", err.response?.data?.message || "Network error.");
-    } finally { setLoadingAction(false); }
+    }
   };
 
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
-        <Text style={styles.title}>{activeJob ? "Active Dispatch" : "Karigar Board"}</Text>
-        <Text style={styles.subtitle}>
-          {activeJob ? "Your current on-site assignment details" : "Live unassigned marketplace requests"}
-        </Text>
+      <View style={styles.headerRowContainer}>
+        <View style={styles.headerLeft}>
+          <Text style={styles.title}>{activeJob ? "Active Dispatch" : "Karigar Board"}</Text>
+          <Text style={styles.subtitle}>
+            {activeJob ? "Your current on-site assignment details" : "Live unassigned marketplace requests"}
+          </Text>
+        </View>
+        <TouchableOpacity 
+          style={styles.notificationBellBtn}
+          onPress={() => router.push("/(technician)/notifications")}
+          activeOpacity={0.7}
+        >
+          <Ionicon name="notifications-outline" size={24} color="#0f172a" />
+          <View style={styles.activeDotBadge} />
+        </TouchableOpacity>
       </View>
 
-      {/* CONDITIONAL BRANCH: If a technician is hired, hide the board and lock their view to the active task card */}
       {activeJob ? (
         <ScrollView contentContainerStyle={styles.activeJobContainer}>
           <Card style={styles.dispatchJobCard}>
@@ -147,12 +200,8 @@ export default function TechnicianDashboard() {
             <Text style={styles.jobTitleText}>{activeJob.title}</Text>
             <Text style={styles.jobAddressText}>📍 {activeJob.address || "Mardan Sector"}</Text>
             <Text style={styles.jobPayText}>Payout Target: <Text style={styles.greenText}>Rs. {activeJob.budget}</Text></Text>
-            
             <View style={styles.miniDivider} />
-
-            {loadingAction ? (
-              <ActivityIndicator color={theme.colors.primary} style={{ marginVertical: 8 }} />
-            ) : activeJob.status === "MATCHED" ? (
+            {activeJob.status === "MATCHED" ? (
               <Button label="📍 Log Arrival At Client Address" onPress={trackArrival} style={styles.arriveBtn} />
             ) : (
               <Button label="✅ Mark Job As Completed Successfully" onPress={trackCompletion} style={styles.completeBtn} />
@@ -160,7 +209,23 @@ export default function TechnicianDashboard() {
           </Card>
         </ScrollView>
       ) : isLoading ? (
-        <View style={styles.centeredContainer}><ActivityIndicator size="large" color={theme.colors.primary} /></View>
+        // 🌟 SHIMMER PLUG-IN REPLACES PREVIOUS LOADING INDICATORS
+        <ScrollView style={{ padding: 16 }}>
+          {[1, 2, 3].map((key) => (
+            <Card key={key} style={{ padding: 20, marginBottom: 16, backgroundColor: '#FFF', borderRadius: 16 }}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 12 }}>
+                <Skeleton width={80} height={16} />
+                <Skeleton width={60} height={16} />
+              </View>
+              <Skeleton width="90%" height={22} style={{ marginBottom: 8 }} />
+              <Skeleton width="100%" height={40} style={{ marginBottom: 12 }} />
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                <Skeleton width={70} height={20} />
+                <Skeleton width={120} height={36} borderRadius={10} />
+              </View>
+            </Card>
+          ))}
+        </ScrollView>
       ) : jobs && jobs.length === 0 ? (
         <View style={styles.centeredContainer}>
           <Text style={styles.errorTitle}>Marketplace is Quiet</Text>
@@ -208,7 +273,10 @@ export default function TechnicianDashboard() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#f8fafc" },
-  header: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 20, backgroundColor: "#FFF", borderBottomWidth: 1, borderBottomColor: "#e2e8f0" },
+  headerRowContainer: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 20, paddingTop: 16, paddingBottom: 20, backgroundColor: "#FFF", borderBottomWidth: 1, borderBottomColor: "#e2e8f0" },
+  headerLeft: { flex: 1 },
+  notificationBellBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: "#f1f5f9", justifyContent: "center", alignItems: "center", position: "relative", marginLeft: 12 },
+  activeDotBadge: { position: "absolute", top: 12, right: 13, width: 8, height: 8, borderRadius: 4, backgroundColor: "#EF4444", borderWidth: 1, borderColor: "#FFF" },
   title: { fontSize: 24, fontWeight: "800", color: "#0f172a" },
   subtitle: { fontSize: 13, color: "#64748b", marginTop: 2 },
   activeJobContainer: { padding: 16 },

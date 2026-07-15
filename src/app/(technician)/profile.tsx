@@ -8,11 +8,20 @@ import { Button } from "../../components/ui/Button";
 import { theme } from "../../theme";
 import { useRouter } from "expo-router";
 import Ionicon from "@react-native-vector-icons/ionicons";
+import { ReviewLedger } from "../../components/technician/ReviewLedger"; // 🌟 IMPORTED LEDGER
 
 export default function TechnicianProfileScreen() {
   const { user, logout } = useAuth();
   const router = useRouter();
   const technicianProfile = user as any;
+
+  // 🌟 DYNAMIC PROFILE IMAGE URL FIX
+  const getAbsoluteAvatarUrl = (path: string | null) => {
+    if (!path) return "https://cdn-icons-png.flaticon.com/512/149/149071.png";
+    if (path.startsWith("http")) return path;
+    // Replace with your local machine's exact backend host engine server IP mapping configuration
+    return `http://10.151.82.189:3000${path}`; 
+  };
 
   return (
     <SafeAreaView style={styles.container}>
@@ -24,7 +33,8 @@ export default function TechnicianProfileScreen() {
 
         {/* Identity Card */}
         <Card style={styles.profileCard}>
-          <Avatar size={72} sourceUrl={technicianProfile?.selfieImageUrl} />
+          {/* 🌟 FIXED PROFILE IMAGE VALUE */}
+          <Avatar size={72} sourceUrl={getAbsoluteAvatarUrl(technicianProfile?.selfieImageUrl)} />
           <View style={styles.infoBlock}>
             <Text style={styles.name}>{technicianProfile?.name || "Active Operator"}</Text>
             <View style={styles.verifiedBadgeRow}>
@@ -56,7 +66,7 @@ export default function TechnicianProfileScreen() {
         </Card>
 
         {/* Ledger History Redirection Button */}
-        <TouchableOpacity 
+        {/* <TouchableOpacity 
           style={styles.historyMenuRow} 
           onPress={() => router.push("/(technician)/history")}
           activeOpacity={0.7}
@@ -66,7 +76,12 @@ export default function TechnicianProfileScreen() {
             <Text style={styles.menuText}>View My Complete Earnings History</Text>
           </View>
           <Ionicon name="chevron-forward" size={18} color="#94a3b8" />
-        </TouchableOpacity>
+        </TouchableOpacity> */}
+
+        {/* 🌟 RENDER CLIENT REVIEWS LEDGER RIGHT HERE */}
+        <View style={styles.reviewsWrapper}>
+          <ReviewLedger reviews={technicianProfile?.reviewsReceived || []} />
+        </View>
 
         <Button label="Log Out of Fleet Network" onPress={logout} variant="secondary" style={styles.logoutBtn} />
       </ScrollView>
@@ -91,7 +106,8 @@ const styles = StyleSheet.create({
   valueText: { fontSize: 14, fontWeight: "500", color: theme.colors.textPrimary },
   valueCode: { fontSize: 14, fontFamily: "monospace", fontWeight: "700", color: theme.colors.primary, backgroundColor: theme.colors.background, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
   logoutBtn: { width: "100%", height: 50, borderRadius: 12, borderColor: theme.colors.danger, marginTop: 8 },
-  historyMenuRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", backgroundColor: "#FFF", padding: 16, borderRadius: 12, borderWidth: 1, borderColor: "#e2e8f0", marginBottom: 24 },
+  historyMenuRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", backgroundColor: "#FFF", padding: 16, borderRadius: 12, borderWidth: 1, borderColor: "#e2e8f0", marginBottom: 16 },
   menuLeft: { flexDirection: "row", alignItems: "center", gap: 12 },
   menuText: { fontSize: 14, fontWeight: "600", color: "#1e293b" },
+  reviewsWrapper: { marginBottom: 24 } // Neat layout structure segregation spacer
 });
