@@ -9,12 +9,14 @@ import { apiClient } from "../../../lib/apiClient";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Icon from "@react-native-vector-icons/ionicons";
 import { useQueryClient } from "@tanstack/react-query"; 
+import { useSuccessStore } from "../../../features/ui/successStore";
 
 export default function ReviewStep() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const { formData, clearForm } = useJobFormStore();
   const [submitting, setSubmitting] = useState(false);
+  const triggerSuccess = useSuccessStore((state) => state.triggerSuccess);
 
   const handleFinalSubmission = async () => {
   if (!formData.title || !formData.description || !formData.serviceId) {
@@ -49,15 +51,12 @@ export default function ReviewStep() {
         });
       }
 
-      Alert.alert("Success", "Your maintenance request has been created!", [
-        {
-          text: "View My Ledger",
-          onPress: () => {
-            clearForm();
-            router.replace("/(client)/bookings");
-          },
-        },
-      ]);
+     triggerSuccess({
+  title: "Request Live on Marketplace",
+  description: "Your job has been shared with verified operators across Mardan and Peshawar zones.",
+  buttonLabel: "View My Dashboard",
+  onAction: () => router.replace("/(client)/bookings"),
+});
     } catch (err) {
       // error handling...
     } finally {

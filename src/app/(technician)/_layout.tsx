@@ -42,6 +42,18 @@ export default function TechnicianTabsLayout() {
           ),
         }}
       />
+
+       <Tabs.Screen
+        name="notifications"
+        options={{
+          title: "notifications",
+          tabBarLabel: "notifications",
+          href:null,
+          tabBarIcon: ({ color, size }) => (
+            <Ionicon name="construct-outline" size={size ?? 24} color={color} />
+          ),
+        }}
+      />
     </Tabs>
   );
 }
