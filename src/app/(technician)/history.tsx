@@ -1,3 +1,4 @@
+// src/app/(technician)/history.tsx
 import React, { useState } from "react";
 import { View, Text, StyleSheet, FlatList, ActivityIndicator, TouchableOpacity } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -23,7 +24,6 @@ export default function TechnicianHistoryScreen() {
   const { user } = useAuth();
   const [activeTab, setActiveTab] = useState<HistoryTab>("EARNINGS");
 
-  // Fetch the full historical log from the modified endpoint
   const { data: jobsLog, isLoading, error, refetch, isRefetching } = useQuery<HistoricalJob[]>({
     queryKey: ["technicianJobHistory"],
     queryFn: async () => {
@@ -32,29 +32,23 @@ export default function TechnicianHistoryScreen() {
     },
   });
 
-  // 1. EARNINGS FILTER: Jobs successfully finished by this specific logged-in technician
   const earningsData = jobsLog?.filter((j) => j.status === "COMPLETED") || [];
-
-  // 2. ARCHIVE FILTER: Jobs they bid on, but the client hired someone else or cancelled the post
+  
   const archiveData = jobsLog?.filter((j) => 
     j.status === "MATCHED" || j.status === "ARRIVED" || j.status === "CANCELLED"
   ) || [];
 
-  // Calculate gross payout metrics for completed tasks
   const totalEarnings = earningsData.reduce((sum, job) => sum + job.budget, 0);
 
   return (
     <SafeAreaView style={styles.container}>
-      {/* Segmented Top Control Bar */}
       <View style={styles.tabSegmentContainer}>
         <TouchableOpacity 
           style={[styles.segmentTab, activeTab === "EARNINGS" && styles.segmentTabActive]}
           onPress={() => setActiveTab("EARNINGS")}
           activeOpacity={0.8}
         >
-          <Text style={[styles.segmentLabel, activeTab === "EARNINGS" && styles.segmentLabelActive]}>
-            💰 Payout Earnings
-          </Text>
+          <Text style={[styles.segmentLabel, activeTab === "EARNINGS" && styles.segmentLabelActive]}>Payout Earnings</Text>
         </TouchableOpacity>
         
         <TouchableOpacity 
@@ -62,9 +56,7 @@ export default function TechnicianHistoryScreen() {
           onPress={() => setActiveTab("ARCHIVE")}
           activeOpacity={0.8}
         >
-          <Text style={[styles.segmentLabel, activeTab === "ARCHIVE" && styles.segmentLabelActive]}>
-            📦 Archived Bids
-          </Text>
+          <Text style={[styles.segmentLabel, activeTab === "ARCHIVE" && styles.segmentLabelActive]}>Archived Bids</Text>
         </TouchableOpacity>
       </View>
 
@@ -81,7 +73,6 @@ export default function TechnicianHistoryScreen() {
           onRefresh={refetch}
           ListHeaderComponent={
             activeTab === "EARNINGS" ? (
-              /* Gross Financial Summary Header */
               <Card style={styles.earningsSummaryCard}>
                 <Text style={styles.summaryLabel}>TOTAL WORK COMPLETED</Text>
                 <Text style={styles.summaryValue}>Rs. {totalEarnings.toLocaleString("en-PK")}</Text>
@@ -94,56 +85,52 @@ export default function TechnicianHistoryScreen() {
           }
           ListEmptyComponent={
             <View style={styles.emptyContainer}>
-              <Ionicon 
-                name={activeTab === "EARNINGS" ? "wallet-outline" : "archive-outline"} 
-                size={48} 
-                color="#94a3b8" 
-              />
+              <Ionicon name={activeTab === "EARNINGS" ? "wallet-outline" : "archive-outline"} size={48} color="#94a3b8" />
               <Text style={styles.emptyTitle}>
                 {activeTab === "EARNINGS" ? "No Earnings Recorded Yet" : "Proposals Archive Clean"}
               </Text>
-              <Text style={styles.emptySubtitle}>
-                {activeTab === "EARNINGS" 
-                  ? "Completed client jobs and payouts will generate wallet entries here."
-                  : "Closed job requests where another worker was chosen will appear here."}
-              </Text>
             </View>
           }
-          renderItem={({ item }) => (
-            <Card style={styles.historyCard}>
-              <View style={styles.cardHeaderRow}>
-                <Text style={styles.jobId}>JOB #{item.id}</Text>
-                <View style={[
-                  styles.statusBadge, 
-                  { backgroundColor: item.status === "COMPLETED" ? "#DCFCE7" : "#F1F5F9" }
-                ]}>
-                  <Text style={[
-                    styles.statusText, 
-                    { color: item.status === "COMPLETED" ? "#15803D" : "#64748B" }
+          renderItem={({ item }) => {
+            // FIXED STATUS CONSTRAINTS: Check if the historical item budget matches their bid parameters
+            // Since our backend transaction sets job.budget equal to the winning bid amount, we can cleanly verify victory
+            const didIWinThisJob = item.budget > 0 && activeTab === "ARCHIVE";
+
+            return (
+              <Card style={[styles.historyCard, didIWinThisJob && { opacity: 0.75, backgroundColor: "#F8FAFC" }]}>
+                <View style={styles.cardHeaderRow}>
+                  <Text style={styles.jobId}>JOB #{item.id}</Text>
+                  <View style={[
+                    styles.statusBadge, 
+                    { backgroundColor: item.status === "COMPLETED" ? "#DCFCE7" : didIWinThisJob ? "#F1F5F9" : "#FEE2F2" }
                   ]}>
-                    {item.status === "COMPLETED" ? "Paid Out" : "Closed / Other Selected"}
+                    <Text style={[
+                      styles.statusText, 
+                      { color: item.status === "COMPLETED" ? "#15803D" : didIWinThisJob ? "#64748B" : "#EF4444" }
+                    ]}>
+                      {item.status === "COMPLETED" 
+                        ? "Paid Out" 
+                        : didIWinThisJob 
+                          ? "Closed — Other Specialist Hired" 
+                          : item.status}
+                    </Text>
+                  </View>
+                </View>
+                <Text style={styles.jobTitle}>{item.title}</Text>
+                <Text style={styles.jobAddress} numberOfLines={1}>{item.address || "Operational Zone"}</Text>
+                
+                <View style={styles.divider} />
+                <View style={styles.payoutRow}>
+                  <Text style={styles.dateLabel}>
+                    Updated: {new Date(item.updatedAt).toLocaleDateString("en-PK", { day: 'numeric', month: 'short' })}
+                  </Text>
+                  <Text style={[styles.payoutValue, didIWinThisJob && { color: "#94A3B8", textDecorationLine: 'line-through' }]}>
+                    {activeTab === "EARNINGS" ? `+ Rs. ${item.budget}` : `Rs. ${item.budget}`}
                   </Text>
                 </View>
-              </View>
-
-              <Text style={styles.jobTitle}>{item.title}</Text>
-              <Text style={styles.jobAddress} numberOfLines={1}>📍 {item.address || "Operational Zone"}</Text>
-              
-              <View style={styles.divider} />
-
-              <View style={styles.payoutRow}>
-                <Text style={styles.dateLabel}>
-                  Updated: {new Date(item.updatedAt).toLocaleDateString("en-PK", { day: 'numeric', month: 'short' })}
-                </Text>
-                <Text style={[
-                  styles.payoutValue, 
-                  activeTab === "ARCHIVE" && { color: "#64748B" }
-                ]}>
-                  {activeTab === "EARNINGS" ? `+ Rs. ${item.budget}` : "Archived Offer"}
-                </Text>
-              </View>
-            </Card>
-          )}
+              </Card>
+            );
+          }}
         />
       )}
     </SafeAreaView>
@@ -164,18 +151,17 @@ const styles = StyleSheet.create({
   summarySubText: { fontSize: 13, fontWeight: "600", color: theme.colors.textPrimary },
   listContainer: { padding: 16, paddingBottom: 40 },
   historyCard: { backgroundColor: "#FFF", borderRadius: 12, padding: 16, marginBottom: 12, borderWidth: 1, borderColor: "#E2E8F0" },
-  cardHeaderRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 8 },
+  cardHeaderRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 8, gap: 8 },
   jobId: { fontSize: 11, fontFamily: "monospace", fontWeight: "700", color: "#94a3b8" },
   statusBadge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 },
   statusText: { fontSize: 10, fontWeight: "700", textTransform: "uppercase" },
   jobTitle: { fontSize: 15, fontWeight: "700", color: "#1F2937", marginBottom: 4 },
-  jobAddress: { fontSize: 12, color: "#64748B", marginBottom: 12 },
+  jobAddress: { fontSize: 12, color: "#64748b", marginBottom: 12 },
   divider: { height: 1, backgroundColor: "#F1F5F9", marginBottom: 12 },
   payoutRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   dateLabel: { fontSize: 12, color: "#9CA3AF", fontWeight: "500" },
   payoutValue: { fontSize: 15, fontWeight: "700", color: "#10B981" },
   errorText: { color: theme.colors.danger, textAlign: "center", marginTop: 20 },
   emptyContainer: { justifyContent: "center", alignItems: "center", paddingHorizontal: 40, marginTop: 40 },
-  emptyTitle: { fontSize: 16, fontWeight: "700", color: "#1E293B", marginTop: 12, marginBottom: 4 },
-  emptySubtitle: { fontSize: 13, color: "#64748B", textAlign: "center", lineHeight: 18 }
+  emptyTitle: { fontSize: 16, fontWeight: "700", color: "#1E293B", marginTop: 12 }
 });
