@@ -43,15 +43,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const storedToken = await SecureStore.getItemAsync("authToken");
         const storedUser = await SecureStore.getItemAsync("authUser"); 
         if (storedToken && storedUser) {
+          const parsedUser = JSON.parse(storedUser);
           setToken(storedToken);
-          setUser(JSON.parse(storedUser));
+          setUser(parsedUser);
           setIsGuest(false);
           
           // Asynchronously attempt to decode/fetch active user details from server targets
           try {
-            const res = await apiClient.get("/jobs/my"); // Safe query to verify token validation
-            // If valid, open socket connection streams
             socket.connect();
+            socket.once("connect", () => {
+            console.log(`⚡ Socket connected. Aligning server room for user: ${parsedUser.id}`);
+            socket.emit("join", { userId: parsedUser.id, role: parsedUser.role });
+          });
+           
+            
           } catch (apiErr) {
             console.warn("Token validation failed on boot, skipping socket auto-connect.");
           }
