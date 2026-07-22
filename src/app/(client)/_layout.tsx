@@ -17,6 +17,7 @@ export default function ClientGroupRootLayout() {
         
         {/* Client Booking Details Inspector */}
         <Stack.Screen name="jobs/[id]" />
+        <Stack.Screen name="chat/[jobId]" options={{ headerShown: false }} />
       </Stack>
     </JobStoreProvider>
   );

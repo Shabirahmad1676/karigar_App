@@ -2,9 +2,13 @@ import React from "react";
 import { View, StyleSheet, ViewProps } from "react-native";
 import { theme } from "../../theme";
 
-export const Card: React.FC<ViewProps> = ({ children, style, ...props }) => {
+interface CardProps extends ViewProps {
+  noPadding?: boolean; //  Added flag to handle image layouts cleanly
+}
+
+export const Card: React.FC<CardProps> = ({ children, style, noPadding, ...props }) => {
   return (
-    <View style={[styles.card, style]} {...props}>
+    <View style={[styles.card, noPadding && styles.noPadding, style]} {...props}>
       {children}
     </View>
   );
@@ -13,14 +17,15 @@ export const Card: React.FC<ViewProps> = ({ children, style, ...props }) => {
 const styles = StyleSheet.create({
   card: {
     backgroundColor: theme.colors.surface,
-    borderRadius: theme.spacing.cardRadius, // Enforces the 20px radius requirement
+    borderRadius: 20, // Clean 20px edge finish
     padding: theme.spacing.lg,
-    borderWidth: 1,
-    // Soft UI Shadow architecture
-    shadowColor: theme.colors.cardShadow,
+    shadowColor: theme.colors.cardShadow || "#000",
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 1,
+    shadowOpacity: 0.06, // Softened shadow value
     shadowRadius: 12,
     elevation: 2,
   },
-}); 
+  noPadding: {
+    padding: 0, //  Strips internal margins to let images touch the borders
+  }
+});
