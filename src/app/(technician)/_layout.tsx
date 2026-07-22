@@ -44,6 +44,17 @@ export default function TechnicianTabsLayout() {
       />
 
        <Tabs.Screen
+        name="inbox"
+        options={{
+          title: "Inbox",
+          tabBarLabel: "Inbox",
+          tabBarIcon: ({ color, size }) => (
+            <Ionicon name="mail-outline" size={size ?? 24} color={color} />
+          ),
+        }}
+      />
+
+      <Tabs.Screen
         name="notifications"
         options={{
           title: "notifications",
@@ -52,6 +63,14 @@ export default function TechnicianTabsLayout() {
           tabBarIcon: ({ color, size }) => (
             <Ionicon name="construct-outline" size={size ?? 24} color={color} />
           ),
+        }}
+      />
+
+      <Tabs.Screen
+        name="chat/[jobId]"
+        options={{
+          href: null, // Hides it from bottom tab bar
+          headerShown: false,
         }}
       />
     </Tabs>
