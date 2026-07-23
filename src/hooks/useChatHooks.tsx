@@ -11,24 +11,28 @@ export const useChatSocket = ({ roomId, onMessageReceived }: UseChatSocketProps)
   useEffect(() => {
     if (!roomId) return;
 
-    // 1. Join Chat Room
-    socket.emit('join_chat_room', { roomId });
-
-    // 2. Attach Listener for Incoming Real-Time Messages
-    const handleReceiveMessage = (newMessage: Message) => {
-      onMessageReceived(newMessage);
+    const joinRoom = () => {
+      socket.emit("join_chat_room", { roomId });
     };
 
-    socket.on('receive_message', handleReceiveMessage);
+    // Join immediately if connected
+    if (socket.connected) {
+      joinRoom();
+    }
+
+    // Automatically re-join if socket disconnects and reconnects
+    socket.on("connect", joinRoom);
+    socket.on("receive_message", onMessageReceived);
 
     return () => {
-      socket.off('receive_message', handleReceiveMessage);
+      socket.off("connect", joinRoom);
+      socket.off("receive_message", onMessageReceived);
     };
   }, [roomId, onMessageReceived]);
 
   const sendMessage = (senderId: number, text: string) => {
-    if (roomId) {
-      socket.emit('send_message', {
+    if (roomId && socket.connected) {
+      socket.emit("send_message", {
         roomId,
         senderId,
         text,
