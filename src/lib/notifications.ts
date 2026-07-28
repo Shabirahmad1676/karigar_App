@@ -1,3 +1,4 @@
+// lib/notifications.ts
 import * as Notifications from "expo-notifications";
 import * as Device from "expo-device";
 import Constants from "expo-constants";
@@ -6,20 +7,20 @@ import { apiClient } from "./apiClient";
 
 export async function registerForPushNotificationsAsync() {
   if (!Device.isDevice) {
-    console.log("[Push Notification] Skipping: Physical device required for push tokens.");
+    console.log("[Push Notification] Skipping: Physical device required.");
     return;
   }
 
   const { status: existingStatus } = await Notifications.getPermissionsAsync();
   let finalStatus = existingStatus;
-  
+
   if (existingStatus !== "granted") {
     const { status } = await Notifications.requestPermissionsAsync();
     finalStatus = status;
   }
-  
+
   if (finalStatus !== "granted") {
-    console.warn("[Push Notification] Permission for push notifications was denied!");
+    console.warn("[Push Notification] Permission denied.");
     return;
   }
 
@@ -40,7 +41,6 @@ export async function registerForPushNotificationsAsync() {
       });
     }
 
-    // Sync with updated backend multi-device route via apiClient
     await apiClient.post("/auth/push-token", {
       pushToken,
       platform: Platform.OS,
@@ -48,6 +48,7 @@ export async function registerForPushNotificationsAsync() {
 
     return pushToken;
   } catch (error) {
-    console.error("[Push Notification Registration Error]:", error);
+    // Graceful error handling so app startup doesn't freeze
+    console.warn("[Push Notification Registration Failed]:", error);
   }
 }

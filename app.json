@@ -2,6 +2,7 @@
   "expo": {
     "name": "karigar-app",
     "slug": "karigar-app",
+    "scheme": "karigar",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -17,7 +18,8 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.shabir123.karigarapp"
+      "package": "com.shabir123.karigarapp",
+      "googleServicesFile": "./google-services.json"
     },
     "web": {
       "favicon": "./assets/favicon.png"
