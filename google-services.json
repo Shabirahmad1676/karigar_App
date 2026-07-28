@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "690963548648",
+    "project_id": "karigar-77ea3",
+    "storage_bucket": "karigar-77ea3.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:690963548648:android:c8ab72fd89a0986a2bbc5d",
+        "android_client_info": {
+          "package_name": "com.shabir123.karigarapp"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAR7rjMUuZA-CCgScHuks9O58QczuwyNXE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
