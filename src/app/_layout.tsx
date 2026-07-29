@@ -1,3 +1,4 @@
+// app/_layout.tsx
 import React, { useEffect } from "react";
 import { router, Slot } from "expo-router";
 import { AuthProvider } from "../features/auth/store";
@@ -9,9 +10,7 @@ import * as Notifications from "expo-notifications";
 import * as SecureStore from "expo-secure-store";
 import { GlobalSuccessModal } from "../components/ui/GlobalSuccessModal";
 import { GlobalLoadingOverlay } from "../components/ui/GlobalLoadingOverlay";
-import { registerForPushNotificationsAsync } from "../lib/notifications";
 
-// FIX 1: Configure how incoming notifications behave using modern notification options
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
     shouldShowBanner: true,
@@ -21,7 +20,6 @@ Notifications.setNotificationHandler({
   }),
 });
 
-// Establish caching threshold parameters
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
@@ -40,17 +38,12 @@ export const asyncStoragePersister = createAsyncStoragePersister({
 
 export default function RootLayout() {
   useEffect(() => {
-    // 1. Register push token
-    registerForPushNotificationsAsync();
-
-    // 2. Handle tapping on a notification
+    // Handle notification tap (deep linking)
     const responseSubscription = Notifications.addNotificationResponseReceivedListener(
       (response) => {
-        // FIX 2: Explicitly cast data payload to safely read custom properties
         const data = response.notification.request.content.data as Record<string, any>;
 
         if (data?.jobId) {
-          // Retrieve current cached user to route properly
           SecureStore.getItemAsync("authUser").then((storedUser) => {
             if (storedUser) {
               const user = JSON.parse(storedUser);
@@ -59,7 +52,6 @@ export default function RootLayout() {
                   ? `/(technician)/chat/${data.jobId}`
                   : `/(client)/chat/${data.jobId}`;
 
-              // FIX 3: Ensure all params explicitly evaluate to string values
               router.push({
                 pathname: chatPath as any,
                 params: {

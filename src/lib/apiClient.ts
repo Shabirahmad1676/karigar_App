@@ -2,7 +2,8 @@ import axios from "axios";
 import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
 
-const LAPTOP_WIFI_IP = "10.151.82.189"; 
+// const LAPTOP_WIFI_IP = "10.151.82.189"; 
+const LAPTOP_WIFI_IP = "10.255.79.189"; 
 const HOST = Platform.OS === 'web' ? 'localhost' : LAPTOP_WIFI_IP;
 
 const baseURL = `http://${HOST}:3000/api`;
