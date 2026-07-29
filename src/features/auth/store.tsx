@@ -31,9 +31,16 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-// Helper function to register physical device push tokens to your backend API
+// Helper function to register device push token to backend API
 const registerForPushNotificationsAsync = async () => {
   try {
+    // 1. Guard against unauthenticated calls
+    const authToken = await SecureStore.getItemAsync("authToken");
+    if (!authToken) {
+      console.log("Skipping push token sync: User is not authenticated.");
+      return;
+    }
+
     const { status: existingStatus } = await Notifications.getPermissionsAsync();
     let finalStatus = existingStatus;
 
@@ -47,16 +54,18 @@ const registerForPushNotificationsAsync = async () => {
       return;
     }
 
-    // Grab the address string targeting Expo's cloud servers
     const tokenData = await Notifications.getExpoPushTokenAsync();
     const pushToken = tokenData.data;
-    const platform = Platform.OS.toUpperCase(); // 'IOS' or 'ANDROID'
+    const platform = Platform.OS.toUpperCase();
 
-    // Dispatch payload synchronization directly to your new backend route
-    await apiClient.post("/api/auth/push-token", { pushToken, platform });
+    // ✅ FIXED ENDPOINT: /auth/push-token (apiClient already prefixes /api)
+    await apiClient.post("/auth/push-token", { pushToken, platform });
     console.log("Device push token synchronized successfully:", pushToken);
-  } catch (error) {
-    console.error("Error during background push token registration:", error);
+  } catch (error: any) {
+    console.error(
+      "Error during background push token registration:",
+      error?.response?.data || error?.message || error
+    );
   }
 };
 
@@ -71,29 +80,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const bootstrapAsync = async () => {
       try {
         const storedToken = await SecureStore.getItemAsync("authToken");
-        const storedUser = await SecureStore.getItemAsync("authUser"); 
-        
+        const storedUser = await SecureStore.getItemAsync("authUser");
+
         if (storedToken && storedUser) {
           const parsedUser = JSON.parse(storedUser);
           setToken(storedToken);
           setUser(parsedUser);
           setIsGuest(false);
 
-          // Configure API client headers for subsequent network transactions
+          // Attach Bearer token to default Axios instance
           apiClient.defaults.headers.common["Authorization"] = `Bearer ${storedToken}`;
 
-          // Inject authorization context safely before spawning connections
+          // Connect Socket.io session
           socket.auth = { token: storedToken };
           if (!socket.connected) {
             socket.connect();
             socket.emit("join", { userId: parsedUser.id, role: parsedUser.role });
-            console.log(`⚡ Socket connected. Aligned server room for user: ${parsedUser.id}`);
           }
 
-          // Automatically sync push tokens in background upon returning session validation
-          registerForPushNotificationsAsync();
-        } else {
-          setIsGuest(false);
+          // Register push token now that session is active
+          await registerForPushNotificationsAsync();
         }
       } catch (e) {
         console.error("Failed to restore token", e);
@@ -101,49 +107,41 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setIsLoading(false);
       }
     };
+
     bootstrapAsync();
   }, []);
 
   const login = async (newToken: string, newUser: User) => {
-    try {
-      await SecureStore.setItemAsync("authToken", newToken);
-      await SecureStore.setItemAsync("authUser", JSON.stringify(newUser)); 
-      
-      setToken(newToken);
-      setUser(newUser);
-      setIsGuest(false);
+    await SecureStore.setItemAsync("authToken", newToken);
+    await SecureStore.setItemAsync("authUser", JSON.stringify(newUser));
 
-      // Inject explicit request validation context to client engine instances
-      apiClient.defaults.headers.common["Authorization"] = `Bearer ${newToken}`;
+    // Set authorization header immediately for subsequent API requests
+    apiClient.defaults.headers.common["Authorization"] = `Bearer ${newToken}`;
 
-      // Connect socket cleanly with parameters
-      socket.auth = { token: newToken };
-      if (!socket.connected) {
-        socket.connect();
-        socket.emit("join", { userId: newUser.id, role: newUser.role });
-        console.log(`⚡ Socket connected via login. Aligned server room for user: ${newUser.id}`);
-      }
+    setToken(newToken);
+    setUser(newUser);
+    setIsGuest(false);
 
-      // Register push token for multi-device support upon login
-      await registerForPushNotificationsAsync();
-    } catch (err) {
-      console.error("Critical login authentication execution failure:", err);
-      throw err;
+    socket.auth = { token: newToken };
+    if (!socket.connected) {
+      socket.connect();
+      socket.emit("join", { userId: newUser.id, role: newUser.role });
     }
+
+    // Register push token immediately after successful login
+    registerForPushNotificationsAsync();
   };
 
   const logout = async () => {
     await SecureStore.deleteItemAsync("authToken");
     await SecureStore.deleteItemAsync("authUser");
-    
-    // Clear credentials inside global network configuration instances
+
     delete apiClient.defaults.headers.common["Authorization"];
 
     setToken(null);
     setUser(null);
     setIsGuest(true);
 
-    // Disconnect stream interfaces securely to block unauthorized background events
     if (socket.connected) {
       socket.disconnect();
     }
@@ -158,9 +156,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   return (
-    <AuthContext.Provider value={{ 
-      user, token, isGuest, isLoading, login, logout, setAsGuest, triggerAuthModal, registerModalTrigger 
-    }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        token,
+        isGuest,
+        isLoading,
+        login,
+        logout,
+        setAsGuest,
+        triggerAuthModal,
+        registerModalTrigger,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );
