@@ -11,13 +11,14 @@ import { useJobFormStore } from "../../../features/services/postJobStore";
 import { Skeleton } from "../../../components/ui/Skeleton";
 import { useMarketplaceData } from "../../../features/marketplace/hooks/useMarketplaceData";
 import { TechnicianProfileModal } from "../../../components/technician/TechnicianProfileModal";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery,useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "../../../lib/apiClient";
 
 // Modular UI Sub-Components
 import { FilterChips } from "../../../components/client/FilterChips";
 import { HowItWorksModal } from "../../../components/client/HowItWorksModal";
 import { TechnicianCarousel } from "../../../components/client/TechnicianCarousel";
+import { socket } from "../../../lib/socketClient";
 
 const CATEGORY_IMAGE_MAP: Record<string, string> = {
   "Plumbing & Piping": "https://images.unsplash.com/photo-1581244277943-fe4a9c777189?w=400&q=80",
@@ -61,6 +62,7 @@ export default function HomeScreen() {
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const slideAnim = useRef(new Animated.Value(20)).current;
   const fabPulse = useRef(new Animated.Value(1)).current;
+  const queryClient = useQueryClient();
 
   const [selectedTechId, setSelectedTechId] = useState<number | null>(null);
   const [modalVisible, setModalVisible] = useState(false);
@@ -95,6 +97,23 @@ export default function HomeScreen() {
       ])
     ).start();
   }, []);
+
+  
+useEffect(() => {
+  const handleStatusUpdate = () => {
+    // Refresh nearby technicians list & active job banner instantly
+    queryClient.invalidateQueries({ queryKey: ["nearbyTechnicians"] });
+    queryClient.invalidateQueries({ queryKey: ["clientActiveJob"] });
+  };
+
+  socket.on("job_status_changed", handleStatusUpdate);
+  socket.on("technician_status_changed", handleStatusUpdate);
+
+  return () => {
+    socket.off("job_status_changed", handleStatusUpdate);
+    socket.off("technician_status_changed", handleStatusUpdate);
+  };
+}, []);
 
   const filteredCategories = categories.filter((category: any) => {
     const matchesSearch = category.name.toLowerCase().includes(searchQuery.toLowerCase());

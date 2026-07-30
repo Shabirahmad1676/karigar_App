@@ -4,7 +4,7 @@ import { Platform } from "react-native";
 const LAPTOP_WIFI_IP = "10.151.82.189"; 
 const HOST = Platform.OS === 'web' ? 'localhost' : LAPTOP_WIFI_IP;
 
-export const socket = io(`http://${HOST}:3000`, {
+export const socket = io(`https://karigar-api.duckdns.org`, {
   autoConnect: false,
   transports: ["websocket"],
 });

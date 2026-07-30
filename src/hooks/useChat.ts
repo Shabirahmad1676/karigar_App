@@ -9,9 +9,12 @@ export const useChat = (jobId: number, currentUserId: number, authToken: string)
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Callback passed to socket hook when a new message arrives
   const handleMessageReceived = useCallback((newMessage: Message) => {
-    setMessages((prev) => [...prev, newMessage]);
+    setMessages((prev) => {
+      // Prevent duplicate rendering if already in state
+      if (prev.some((m) => m.id === newMessage.id)) return prev;
+      return [...prev, newMessage];
+    });
   }, []);
 
   const { sendMessage: emitSocketMessage } = useChatSocket({
@@ -19,7 +22,6 @@ export const useChat = (jobId: number, currentUserId: number, authToken: string)
     onMessageReceived: handleMessageReceived,
   });
 
-  // Initial fetch on mount
   useEffect(() => {
     let isMounted = true;
     const initChat = async () => {
@@ -28,7 +30,7 @@ export const useChat = (jobId: number, currentUserId: number, authToken: string)
         const data = await fetchChatRoomAndMessages(jobId, authToken);
         if (isMounted) {
           setRoomId(data.room.id);
-          setMessages(data.messages);
+          setMessages(data.messages || []);
         }
       } catch (err: any) {
         if (isMounted) {
@@ -39,13 +41,15 @@ export const useChat = (jobId: number, currentUserId: number, authToken: string)
       }
     };
 
-    initChat();
+    if (jobId) {
+      initChat();
+    }
+
     return () => {
       isMounted = false;
     };
   }, [jobId, authToken]);
 
-  // Send Action
   const dispatchMessage = (text: string) => {
     if (!text.trim() || !roomId) return;
     emitSocketMessage(currentUserId, text.trim());

@@ -1,6 +1,16 @@
-// src/app/(technician)/index.tsx
 import React, { useState, useEffect } from "react";
-import { View, Text, StyleSheet, FlatList, ActivityIndicator, Alert, TextInput, TouchableOpacity, ScrollView } from "react-native";
+import { 
+  View, 
+  Text, 
+  StyleSheet, 
+  FlatList, 
+  ActivityIndicator, 
+  Alert, 
+  TextInput, 
+  TouchableOpacity, 
+  ScrollView, 
+  RefreshControl // 1. IMPORT RefreshControl
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { theme } from "../../theme";
@@ -12,7 +22,7 @@ import Ionicon from "@react-native-vector-icons/ionicons";
 import { socket } from "../../lib/socketClient"; 
 import { useSuccessStore } from "../../features/ui/successStore";
 import { useLoadingStore } from "../../features/ui/loadingStore";
-import { Skeleton } from "../../components/ui/Skeleton"; // 🌟 IMPORTED SKELETON
+import { Skeleton } from "../../components/ui/Skeleton";
 
 interface AvailableJob {
   id: number;
@@ -37,7 +47,7 @@ export default function TechnicianDashboard() {
   const startLoading = useLoadingStore((state) => state.startLoading);
   const stopLoading = useLoadingStore((state) => state.stopLoading);
 
-  const { data: activeJob, refetch: refetchActiveJob } = useQuery<AvailableJob | null>({
+  const { data: activeJob, refetch: refetchActiveJob, isRefetching: isRefetchingActive } = useQuery<AvailableJob | null>({
     queryKey: ["techActiveJob"],
     queryFn: async () => {
       const response = await apiClient.get("/jobs/my");
@@ -46,24 +56,7 @@ export default function TechnicianDashboard() {
     }
   });
 
-  useEffect(() => {
-    socket.on("new_job_available", () => {
-      queryClient.invalidateQueries({ queryKey: ["availableJobs"] });
-    });
-
-    socket.on("bid_accepted", () => {
-      queryClient.invalidateQueries({ queryKey: ["availableJobs"] });
-      queryClient.invalidateQueries({ queryKey: ["techActiveJob"] });
-      refetchActiveJob();
-    });
-
-    return () => {
-      socket.off("new_job_available");
-      socket.off("bid_accepted");
-    };
-  }, []);
-
-  const { data: jobs, isLoading, error, refetch, isRefetching } = useQuery<AvailableJob[]>({
+  const { data: jobs, isLoading, error, refetch: refetchAvailableJobs, isRefetching: isRefetchingAvailable } = useQuery<AvailableJob[]>({
     queryKey: ["availableJobs"],
     queryFn: async () => {
       const response = await apiClient.get("/jobs/available"); 
@@ -71,6 +64,31 @@ export default function TechnicianDashboard() {
     },
     enabled: !activeJob 
   });
+
+  // Combined Refresh Handler
+  const handleRefresh = async () => {
+    await Promise.all([
+      refetchActiveJob(),
+      refetchAvailableJobs()
+    ]);
+  };
+
+  const isRefreshing = isRefetchingActive || isRefetchingAvailable;
+
+  useEffect(() => {
+    socket.on("new_job_available", () => {
+      queryClient.invalidateQueries({ queryKey: ["availableJobs"] });
+    });
+    socket.on("bid_accepted", () => {
+      queryClient.invalidateQueries({ queryKey: ["availableJobs"] });
+      queryClient.invalidateQueries({ queryKey: ["techActiveJob"] });
+      refetchActiveJob();
+    });
+    return () => {
+      socket.off("new_job_available");
+      socket.off("bid_accepted");
+    };
+  }, []);
 
   const placeBidMutation = useMutation({
     mutationFn: async ({ jobId, amount }: { jobId: number; amount: number }) => {
@@ -80,22 +98,15 @@ export default function TechnicianDashboard() {
       });
       return await apiClient.post(`/technicians/bids/${jobId}`, { amount });
     },
-    // 🌟 OPTIMISTIC UI ENGINE ADDED
     onMutate: async (newBid) => {
-      // Cancel outgoing refetches so they don't overwrite our optimistic state layout
       await queryClient.cancelQueries({ queryKey: ["availableJobs"] });
-
-      // Snapshot the current cache state value lines
       const previousJobs = queryClient.getQueryData<AvailableJob[]>(["availableJobs"]);
-
-      // Optimistically remove the card right away to feel completely instant
       if (previousJobs) {
         queryClient.setQueryData(
           ["availableJobs"],
           previousJobs.filter((job) => job.id !== newBid.jobId)
         );
       }
-
       return { previousJobs };
     },
     onSuccess: (data, variables) => {
@@ -105,18 +116,15 @@ export default function TechnicianDashboard() {
         description: "Your customized pricing quote has been securely sent to the client's inbox.",
         buttonLabel: "Return to Board Feed",
       });
-      
       setBidAmount(prev => {
         const copy = { ...prev };
         delete copy[variables.jobId];
         return copy;
       });
-
       queryClient.invalidateQueries({ queryKey: ["technicianJobHistory"] });
     },
     onError: (err: any, variables, context) => {
       stopLoading();
-      // Roll back the UI cache tracking instantly if server rejects payload targets
       if (context?.previousJobs) {
         queryClient.setQueryData(["availableJobs"], context.previousJobs);
       }
@@ -161,7 +169,6 @@ export default function TechnicianDashboard() {
       await apiClient.post(`/technicians/jobs/${activeJob.id}/complete`);
       stopLoading();
       Alert.alert("Success!", "Job completed. Your account is now open for new listings.");
-      
       queryClient.invalidateQueries({ queryKey: ["technicianJobHistory"] });
       queryClient.invalidateQueries({ queryKey: ["availableJobs"] });
       refetchActiveJob();
@@ -191,7 +198,16 @@ export default function TechnicianDashboard() {
       </View>
 
       {activeJob ? (
-        <ScrollView contentContainerStyle={styles.activeJobContainer}>
+        <ScrollView 
+          contentContainerStyle={styles.activeJobContainer}
+          refreshControl={
+            <RefreshControl
+              refreshing={isRefreshing}
+              onRefresh={handleRefresh}
+              colors={[theme.colors.primary]}
+            />
+          }
+        >
           <Card style={styles.dispatchJobCard}>
             <View style={styles.dispatchHeader}>
               <View style={styles.pulseDot} />
@@ -209,8 +225,16 @@ export default function TechnicianDashboard() {
           </Card>
         </ScrollView>
       ) : isLoading ? (
-        // 🌟 SHIMMER PLUG-IN REPLACES PREVIOUS LOADING INDICATORS
-        <ScrollView style={{ padding: 16 }}>
+        <ScrollView 
+          style={{ padding: 16 }}
+          refreshControl={
+            <RefreshControl
+              refreshing={isRefreshing}
+              onRefresh={handleRefresh}
+              colors={[theme.colors.primary]}
+            />
+          }
+        >
           {[1, 2, 3].map((key) => (
             <Card key={key} style={{ padding: 20, marginBottom: 16, backgroundColor: '#FFF', borderRadius: 16 }}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 12 }}>
@@ -227,17 +251,33 @@ export default function TechnicianDashboard() {
           ))}
         </ScrollView>
       ) : jobs && jobs.length === 0 ? (
-        <View style={styles.centeredContainer}>
-          <Text style={styles.errorTitle}>Marketplace is Quiet</Text>
-          <Text style={styles.errorSubtitle}>All incoming bookings have been assigned. Pull down to refresh.</Text>
-        </View>
+        <ScrollView
+          contentContainerStyle={{ flex: 1 }}
+          refreshControl={
+            <RefreshControl
+              refreshing={isRefreshing}
+              onRefresh={handleRefresh}
+              colors={[theme.colors.primary]}
+            />
+          }
+        >
+          <View style={styles.centeredContainer}>
+            <Text style={styles.errorTitle}>Marketplace is Quiet</Text>
+            <Text style={styles.errorSubtitle}>All incoming bookings have been assigned. Pull down to refresh.</Text>
+          </View>
+        </ScrollView>
       ) : (
         <FlatList
           data={jobs}
           keyExtractor={(item) => item.id.toString()}
           contentContainerStyle={styles.list}
-          refreshing={isRefetching}
-          onRefresh={refetch}
+          refreshControl={
+            <RefreshControl
+              refreshing={isRefreshing}
+              onRefresh={handleRefresh}
+              colors={[theme.colors.primary]}
+            />
+          }
           renderItem={({ item }) => (
             <Card style={styles.jobCard}>
               <View style={styles.cardHeader}>

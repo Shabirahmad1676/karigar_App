@@ -40,32 +40,41 @@ export default function RootLayout() {
   useEffect(() => {
     // Handle notification tap (deep linking)
     const responseSubscription = Notifications.addNotificationResponseReceivedListener(
-      (response) => {
-        const data = response.notification.request.content.data as Record<string, any>;
+    (response) => {
+      const data = response.notification.request.content.data as Record<string, any>;
 
-        if (data?.jobId) {
-          SecureStore.getItemAsync("authUser").then((storedUser) => {
-            if (storedUser) {
-              const user = JSON.parse(storedUser);
-              const chatPath =
-                user.role === "TECHNICIAN"
-                  ? `/(technician)/chat/${data.jobId}`
-                  : `/(client)/chat/${data.jobId}`;
+      if (data?.jobId || data?.screen) {
+        SecureStore.getItemAsync("authUser").then((storedUser) => {
+          if (!storedUser) return;
+          const user = JSON.parse(storedUser);
 
-              router.push({
-                pathname: chatPath as any,
-                params: {
-                  jobId: String(data.jobId),
-                  currentUserId: String(user.id),
-                  jobTitle: String(data.title || `Job #${data.jobId}`),
-                },
-              });
-            }
-          });
-        }
+          if (data.screen === "chat" || data.screen?.includes("chat")) {
+            const chatPath =
+              user.role === "TECHNICIAN"
+                ? `/(technician)/chat/${data.jobId}`
+                : `/(client)/chat/${data.jobId}`;
+
+            router.push({
+              pathname: chatPath as any,
+              params: {
+                jobId: String(data.jobId),
+                currentUserId: String(user.id),
+                jobTitle: String(data.title || `Job #${data.jobId}`),
+              },
+            });
+          } else if (data.screen === "available_jobs" && user.role === "TECHNICIAN") {
+            router.push("/(technician)");
+          } else if (data.jobId) {
+            const detailsPath =
+              user.role === "TECHNICIAN"
+                ? `/(technician)`
+                : `/(client)/jobs/${data.jobId}`;
+            router.push(detailsPath as any);
+          }
+        });
       }
-    );
-
+    }
+  );
     return () => {
       responseSubscription.remove();
     };

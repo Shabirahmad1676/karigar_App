@@ -1,17 +1,19 @@
+// src/components/client/TechnicianCarousel.tsx
+
 import React from "react";
-import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  FlatList,
-  TouchableOpacity,
-  Image,
-} from "react-native";
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, Image } from "react-native";
 import Icon from "@react-native-vector-icons/ionicons";
 import { Card } from "../ui/Card";
 import { Skeleton } from "../ui/Skeleton";
-import { ActiveFleetProfile } from "../../features/home/types";
+
+interface ActiveFleetProfile {
+  id: number;
+  name: string;
+  skillCategory: string;
+  city: string;
+  isWorking: boolean;
+  selfieImageUrl: string | null;
+}
 
 interface TechnicianCarouselProps {
   isLoading: boolean;
@@ -26,17 +28,34 @@ export function TechnicianCarousel({
 }: TechnicianCarouselProps) {
   if (isLoading) {
     return (
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.horizontalListPadding}
-      >
-        {[1, 2, 3].map((i) => (
-          <View key={i} style={{ marginRight: 14 }}>
-            <Skeleton width={148} height={190} borderRadius={20} />
-          </View>
-        ))}
-      </ScrollView>
+      <View style={styles.horizontalListPadding}>
+        <FlatList
+          horizontal
+          data={[1, 2, 3]}
+          showsHorizontalScrollIndicator={false}
+          keyExtractor={(i) => i.toString()}
+          renderItem={() => (
+            <View style={{ marginRight: 14 }}>
+              <Skeleton width={148} height={190} borderRadius={20} />
+            </View>
+          )}
+        />
+      </View>
+    );
+  }
+
+  // ✅ ADDED EMPTY STATE WHEN NO TECHNICIANS ARE FOUND
+  if (!technicians || technicians.length === 0) {
+    return (
+      <View style={styles.emptyContainer}>
+        <Card style={styles.emptyCard}>
+          <Icon name="people-outline" size={32} color="#94A3B8" />
+          <Text style={styles.emptyTitle}>No Specialists Nearby</Text>
+          <Text style={styles.emptySubtitle}>
+            No active technicians were located in this zone. Post a job to invite technicians from neighboring sectors.
+          </Text>
+        </Card>
+      </View>
     );
   }
 
@@ -70,11 +89,9 @@ export function TechnicianCarousel({
                 ]}
               />
             </View>
-
             <Text style={styles.techCardName} numberOfLines={1}>
               {item.name}
             </Text>
-
             <View
               style={[
                 styles.skillPill,
@@ -90,10 +107,9 @@ export function TechnicianCarousel({
                 {item.isWorking ? "On Job" : item.skillCategory || "Technician"}
               </Text>
             </View>
-
             <View style={styles.ratingRow}>
-              <Icon name="star" size={13} color="#F59E0B" />
-              <Text style={styles.ratingText}>Available • {item.city}</Text>
+              <Icon name="location-outline" size={12} color="#64748B" />
+              <Text style={styles.ratingText}>{item.city || "Mardan"}</Text>
             </View>
           </Card>
         </TouchableOpacity>
@@ -104,6 +120,19 @@ export function TechnicianCarousel({
 
 const styles = StyleSheet.create({
   horizontalListPadding: { paddingLeft: 20, paddingRight: 8, paddingVertical: 4 },
+  emptyContainer: { paddingHorizontal: 20, paddingVertical: 8 },
+  emptyCard: {
+    padding: 20,
+    alignItems: "center",
+    backgroundColor: "#FFFFFF",
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    borderStyle: "dashed",
+    gap: 6,
+  },
+  emptyTitle: { fontSize: 14, fontWeight: "700", color: "#334155" },
+  emptySubtitle: { fontSize: 12, color: "#64748B", textAlign: "center", lineHeight: 18 },
   techCardBox: {
     width: 148,
     padding: 14,
